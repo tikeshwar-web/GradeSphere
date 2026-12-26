@@ -1,4 +1,7 @@
 # GradeSphere 🎓
+<div align="center">
+  <img align="centre" width="300" height="300" alt="image" src="https://github.com/user-attachments/assets/375181af-ce50-44b1-ac42-8eb6a8fd768a" />
+</div>
 
 ### Your Academic Performance, All in One Sphere.
 
