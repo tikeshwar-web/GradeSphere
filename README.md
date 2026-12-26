@@ -23,8 +23,10 @@ GradeSphere is a student-focused web application designed to calculate, manage a
 - CSS
 - JavaScript
 - Java
+- Python
 - Spring Boot
 - MySQL
+- GitHub
 
 ## 👥 Project Team
 
