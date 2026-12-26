@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · GradeSphere</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body data-page="login">
+    <main>
+        <section class="card auth">
+            <h1>GradeSphere</h1>
+            <p class="muted">Your academic performance, all in one sphere.</p>
+            <div class="tabs"><button type="button" id="tab-in">Sign in</button><button type="button" id="tab-up">Create
+                    account</button></div>
+            <form id="auth">
+                <label>Enrollment number<input id="prn" autocomplete="username" required></label>
+                <label id="name-field">Full name<input id="name" autocomplete="name"></label>
+                <label>Password<input id="password" type="password" required></label>
+                <label id="confirm-field">Confirm password<input id="confirm" type="password"
+                        autocomplete="new-password"></label>
+                <p class="muted" id="pw-hint">8 or more characters, with a letter and a number. There is no password
+                    reset yet.</p>
+                <p class="err" id="error" role="alert"></p>
+                <button id="submit" type="submit">Sign in</button>
+            </form>
+            <p class="muted">Accounts and marks are stored only in this browser.</p>
+        </section>
+    </main>
+    <script src="Javascript/grading.js"></script>
+    <script src="Javascript/store.js"></script>
+    <script src="Javascript/script.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,548 @@
+(function () {
+  "use strict";
+  const G = Grading;
+  const page = document.body.dataset.page;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) =>
+    String(v).replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const fx = (v) => (v === null ? "–" : G.round2(v).toFixed(2));
+
+  if (page === "login") return loginPage();
+
+  const user = Auth.current();
+  if (!user) {
+    location.replace("index.html");
+    return;
+  }
+  let data = Data.load(user.id);
+  header();
+  ({
+    dashboard: dashboardPage,
+    calculator: calculatorPage,
+    history: historyPage,
+  })[page]();
+
+  function save() {
+    try {
+      Data.save(user.id, data);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+
+  function header() {
+    const link = (p, href, text) =>
+      `<a href="${href}"${page === p ? ' aria-current="page"' : ""}>${text}</a>`;
+    $("nav").innerHTML =
+      `<div class="bar"><strong class="brand">GradeSphere</strong>
+      <nav>${link("dashboard", "dashboard.html", "Dashboard")}${link("calculator", "calculator.html", "Semester marks")}${link("history", "history.html", "History")}</nav>
+      <span class="who">${esc(user.name)} <button type="button" id="logout" class="ghost">Sign out</button></span></div>`;
+    $("logout").onclick = () => {
+      Auth.logout();
+      location.href = "index.html";
+    };
+  }
+
+  /* ---------- Login ---------- */
+  function loginPage() {
+    if (Auth.current()) {
+      location.replace("dashboard.html");
+      return;
+    }
+    let registering = false;
+    const setMode = (r) => {
+      registering = r;
+      $("tab-in").setAttribute("aria-pressed", !r);
+      $("tab-up").setAttribute("aria-pressed", r);
+      $("name-field").hidden = $("confirm-field").hidden = !r;
+      $("pw-hint").hidden = !r;
+      $("password").autocomplete = r ? "new-password" : "current-password";
+      $("submit").textContent = r ? "Create account" : "Sign in";
+      $("error").textContent = "";
+    };
+    $("tab-in").onclick = () => setMode(false);
+    $("tab-up").onclick = () => setMode(true);
+    $("auth").onsubmit = async (e) => {
+      e.preventDefault();
+      $("error").textContent = "";
+      $("submit").disabled = true;
+      try {
+        if (registering) {
+          if ($("password").value !== $("confirm").value)
+            throw new Error("Passwords do not match.");
+          await Auth.register(
+            $("prn").value,
+            $("name").value,
+            $("password").value,
+          );
+        } else {
+          await Auth.login($("prn").value, $("password").value);
+        }
+        location.href = "dashboard.html";
+      } catch (err) {
+        $("error").textContent = err.message;
+        $("submit").disabled = false;
+      }
+    };
+    setMode(false);
+  }
+
+  /* ---------- Dashboard ---------- */
+  function dashboardPage() {
+    function render() {
+      const c = G.cumulative(data.semesters);
+      const last = c.series[c.series.length - 1];
+      const tile = (label, value, note) =>
+        `<div class="card tile"><span>${label}</span><b>${value}</b><small>${note || "&nbsp;"}</small></div>`;
+      $("tiles").innerHTML =
+        tile(
+          "CGPA",
+          fx(c.cgpa),
+          c.cgpa === null
+            ? "No completed semester"
+            : c.backlogs
+              ? "Class on hold: backlog"
+              : G.classOf(c.cgpa),
+        ) +
+        tile(
+          "Percentage",
+          c.cgpa === null ? "–" : G.percentage(c.cgpa).toFixed(1) + "%",
+          "CGPA × 10",
+        ) +
+        tile(
+          "Latest SGPA",
+          last ? fx(last.sgpa) : "–",
+          last ? "Semester " + last.n : "",
+        ) +
+        tile(
+          "Credits earned",
+          c.earnedCredits,
+          `${c.series.length} of 8 semesters`,
+        ) +
+        tile(
+          "Backlogs",
+          c.backlogs,
+          c.backlogs ? "Subjects with F or AB" : "None recorded",
+        );
+
+      const open = Object.keys(data.semesters).filter(
+        (n) => !G.semesterResult(data.semesters[n]).complete,
+      );
+      $("pending").innerHTML = open
+        .map((n) => {
+          const r = G.semesterResult(data.semesters[n]);
+          return `<p class="note">Semester ${n} is in progress (${r.gradedCredits} of ${r.credits} credits entered${r.sgpa === null ? "" : ", SGPA so far " + fx(r.sgpa)}). It joins your CGPA once every subject has marks. <a href="calculator.html?sem=${n}">Continue</a></p>`;
+        })
+        .join("");
+
+      $("chart-card").hidden = !c.series.length;
+      $("empty").hidden = c.series.length > 0 || open.length > 0;
+      if (c.series.length) {
+        chart(c.series);
+        $("trend").innerHTML =
+          `<thead><tr><th>Semester</th><th>Credits</th><th>SGPA</th><th>CGPA</th><th>Backlogs</th></tr></thead><tbody>${c.series
+            .map(
+              (s) =>
+                `<tr><td>${s.n}</td><td>${s.credits}</td><td>${fx(s.sgpa)}</td><td>${fx(s.cgpa)}</td><td>${s.backlogs}</td></tr>`,
+            )
+            .join("")}</tbody>`;
+      }
+    }
+
+    function chart(series) {
+      const box = $("chart");
+      const W = Math.max(box.clientWidth, 280),
+        H = 260,
+        L = 30,
+        R = 44,
+        T = 12,
+        B = 28;
+      const step = (W - L - R) / series.length;
+      const x = (i) => L + step * (i + 0.5);
+      const y = (v) => T + (H - T - B) * (1 - v / 10);
+      const bw = Math.min(28, step * 0.5);
+      const grid = [0, 2, 4, 6, 8, 10]
+        .map(
+          (v) =>
+            `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`,
+        )
+        .join("");
+      const bars = series
+        .map((s, i) => {
+          const h = y(0) - y(s.sgpa),
+            r = Math.min(4, h);
+          return `<path class="bar-s" d="M${x(i) - bw / 2},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle">Sem ${s.n}</text>`;
+        })
+        .join("");
+      const line =
+        `<polyline class="line-c" points="${series.map((s, i) => x(i) + "," + y(s.cgpa)).join(" ")}"/>` +
+        series
+          .map(
+            (s, i) =>
+              `<circle class="dot-c" cx="${x(i)}" cy="${y(s.cgpa)}" r="5"/>`,
+          )
+          .join("");
+      const n = series.length - 1;
+      const endLabel = `<text class="end" x="${x(n) + bw / 2 + 6}" y="${y(series[n].cgpa) + 4}">${fx(series[n].cgpa)}</text>`;
+      const hits = series
+        .map(
+          (s, i) =>
+            `<rect class="hit" data-i="${i}" tabindex="0" x="${L + step * i}" y="${T}" width="${step}" height="${H - T - B}" aria-label="Semester ${s.n}: SGPA ${fx(s.sgpa)}, CGPA ${fx(s.cgpa)}"/>`,
+        )
+        .join("");
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="SGPA and CGPA by semester">${grid}${bars}${line}${endLabel}${hits}</svg><div class="tip" hidden></div>`;
+      const tip = box.querySelector(".tip");
+      box.querySelectorAll(".hit").forEach((el) => {
+        const show = () => {
+          const i = +el.dataset.i,
+            s = series[i];
+          tip.innerHTML = `<b>Semester ${s.n}</b><br>SGPA ${fx(s.sgpa)}<br>CGPA ${fx(s.cgpa)}`;
+          tip.hidden = false;
+          tip.style.left =
+            Math.min(
+              Math.max(x(i) - tip.offsetWidth / 2, 0),
+              W - tip.offsetWidth,
+            ) + "px";
+        };
+        const hide = () => {
+          tip.hidden = true;
+        };
+        el.onpointerenter = el.onfocus = el.onclick = show;
+        el.onpointerleave = el.onblur = hide;
+      });
+    }
+
+    $("export").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      a.download = "gradesphere-backup.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    $("import").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const next = Data.clean(JSON.parse(await file.text()));
+        if (
+          !Object.keys(data.semesters).length ||
+          confirm("Replace all your saved semesters with this backup?")
+        ) {
+          data = next;
+          save();
+          render();
+        }
+      } catch (err) {
+        alert(
+          err instanceof SyntaxError
+            ? "This file is not valid JSON."
+            : err.message,
+        );
+      }
+      e.target.value = "";
+    };
+    window.addEventListener("resize", render);
+    render();
+  }
+
+  /* ---------- Semester setup and marks entry ---------- */
+  function calculatorPage() {
+    /* Sem 5 CSE subject list, taken from the team's earlier Sem 5 calculator. */
+    const make = (name, type, credits, split) => {
+      const [intMax, extMax, extMin] = split || G.TABLES[type].split;
+      return {
+        name,
+        type,
+        credits,
+        intMax,
+        extMax,
+        extMin,
+        int: null,
+        ext: null,
+        absent: false,
+      };
+    };
+    const sem5 = () => [
+      ...[
+        "Computer Networks",
+        "Operating System",
+        "DBMS",
+        "Data Warehousing & Mining",
+        "Fundamentals of Programmable Systems",
+      ].map((n) => make(n, "TH100", 3)),
+      ...["DBMS Lab", "DWM Lab", "FPS Lab"].map((n) => make(n, "PR50", 1)),
+      make("Road Safety & Traffic Management (OE)", "TH50", 2),
+    ];
+
+    let n = Number(new URLSearchParams(location.search).get("sem"));
+    if (!(n >= 1 && n <= 8 && Number.isInteger(n)))
+      n = Math.max(1, ...Object.keys(data.semesters).map(Number));
+    $("sem").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map(
+        (i) =>
+          `<option value="${i}">Semester ${i}${data.semesters[i] ? " (saved)" : ""}</option>`,
+      )
+      .join("");
+    $("sem").value = n;
+    $("sem").onchange = () => {
+      location.href = "calculator.html?sem=" + $("sem").value;
+    };
+    $("type").innerHTML = Object.entries(G.TABLES)
+      .map(([k, t]) => `<option value="${k}">${t.label}</option>`)
+      .join("");
+    $("target").value = data.target;
+
+    const fillSplit = () => {
+      const [a, b, c] = G.TABLES[$("type").value].split;
+      $("intMax").value = a;
+      $("extMax").value = b;
+      $("extMin").value = c;
+    };
+    $("type").onchange = fillSplit;
+    fillSplit();
+
+    const current = () => data.semesters[n];
+    const subjects = () =>
+      current() && current().mode === "subjects" ? current().subjects : [];
+
+    $("add").onsubmit = (e) => {
+      e.preventDefault();
+      const type = $("type").value,
+        max = G.TABLES[type].max;
+      const s = make(
+        $("sname").value.trim(),
+        type,
+        Number($("credits").value),
+        [
+          Number($("intMax").value),
+          Number($("extMax").value),
+          Number($("extMin").value),
+        ],
+      );
+      let err = "";
+      if (!s.name) err = "Enter a subject name.";
+      else if (!(s.credits > 0 && s.credits <= 10))
+        err = "Credits must be above 0 and at most 10.";
+      else if (!(s.intMax >= 0 && s.extMax >= 0 && s.intMax + s.extMax === max))
+        err = `Internal max + external max must equal ${max}.`;
+      else if (!(s.extMin >= 0 && s.extMin <= s.extMax))
+        err = "External minimum cannot exceed external max.";
+      $("add-error").textContent = err;
+      if (err) return;
+      if (
+        current() &&
+        current().mode === "summary" &&
+        !confirm("Replace the saved SGPA-only result with subject marks?")
+      )
+        return;
+      data.semesters[n] = { mode: "subjects", subjects: [...subjects(), s] };
+      save();
+      render();
+      $("sname").value = "";
+      $("sname").focus();
+    };
+
+    $("template").onclick = () => {
+      data.semesters[n] = { mode: "subjects", subjects: sem5() };
+      save();
+      render();
+    };
+
+    $("quick").onsubmit = (e) => {
+      e.preventDefault();
+      const credits = Number($("qcredits").value),
+        sgpa = Number($("qsgpa").value);
+      if (
+        !(credits > 0 && credits <= 40) ||
+        $("qsgpa").value === "" ||
+        !(sgpa >= 0 && sgpa <= 10)
+      ) {
+        $("quick-error").textContent =
+          "Enter total credits (1 to 40) and an SGPA from 0 to 10.";
+        return;
+      }
+      if (
+        subjects().length &&
+        !confirm(
+          "Replace the subject marks of this semester with just an SGPA?",
+        )
+      )
+        return;
+      $("quick-error").textContent = "";
+      data.semesters[n] = { mode: "summary", credits, sgpa };
+      save();
+      render();
+    };
+
+    $("target").oninput = () => {
+      const t = Number($("target").value);
+      if (t >= 5 && t <= 10) {
+        data.target = t;
+        save();
+        summary();
+      }
+    };
+
+    function render() {
+      const sem = current(),
+        list = subjects();
+      $("template").hidden = !(n === 5 && !sem);
+      $("qcredits").value = sem && sem.mode === "summary" ? sem.credits : "";
+      $("qsgpa").value = sem && sem.mode === "summary" ? sem.sgpa : "";
+      $("list").innerHTML = list.length
+        ? list
+            .map((s, i) => {
+              const field = (key, label, max) =>
+                max > 0
+                  ? `<label>${label} (max ${max})<input type="number" inputmode="decimal" step="any" min="0" max="${max}" data-i="${i}" data-k="${key}" value="${s[key] === null ? "" : s[key]}"${s.absent ? " disabled" : ""}></label>`
+                  : "";
+              return `<article class="card subject">
+          <div class="row-between"><h3>${esc(s.name)}</h3><button type="button" class="ghost danger" data-del="${i}" aria-label="Remove ${esc(s.name)}">Remove</button></div>
+          <p class="muted">${G.TABLES[s.type].label} · ${s.credits} credit${s.credits === 1 ? "" : "s"}</p>
+          <div class="fields">${field("int", "Internal", s.intMax)}${field("ext", "External", s.extMax)}
+            <label class="check"><input type="checkbox" data-i="${i}" data-k="absent"${s.absent ? " checked" : ""}> Absent</label></div>
+          <p class="result" id="r${i}" aria-live="polite"></p></article>`;
+            })
+            .join("")
+        : `<p class="note">${sem ? "This semester is saved as SGPA only." : "No subjects yet. Add them above."}</p>`;
+      summary();
+    }
+
+    function summary() {
+      const sem = current();
+      subjects().forEach((s, i) => {
+        const g = G.gradeSubject(s),
+          el = $("r" + i);
+        const bad = (k) =>
+          s[k + "Max"] > 0 &&
+          s[k] !== null &&
+          (s[k] < 0 || s[k] > s[k + "Max"]);
+        ["int", "ext"].forEach((k) => {
+          const input = document.querySelector(
+            `input[data-i="${i}"][data-k="${k}"]`,
+          );
+          if (input) input.setAttribute("aria-invalid", bad(k) && !s.absent);
+        });
+        if (g) {
+          el.innerHTML = `${g.total === null ? "" : `Total <b>${g.total}/${G.TABLES[s.type].max}</b> · `}<span class="badge${g.gp ? "" : " fail"}">${g.grade} · GP ${g.gp}</span> ${g.reason ? `<span class="muted">${g.reason}</span>` : ""}`;
+        } else if (bad("int") || bad("ext")) {
+          el.innerHTML = '<span class="err">Marks are out of range</span>';
+        } else {
+          const need = [10, 9, 8, 5]
+            .map((gp) => {
+              const v = G.externalNeeded(s, gp);
+              return v === null ? null : `GP ${gp}: <b>${v}</b>`;
+            })
+            .filter(Boolean);
+          el.innerHTML =
+            need.length && (s.intMax === 0 || s.int !== null)
+              ? "External needed → " + need.join(" · ")
+              : '<span class="muted">Enter marks</span>';
+        }
+      });
+
+      const r = sem ? G.semesterResult(sem) : null;
+      $("sgpa").textContent = r ? fx(r.sgpa) : "–";
+      $("sgpa-label").textContent = r && r.complete ? "SGPA" : "SGPA so far";
+      $("progress").textContent = r
+        ? `${r.gradedCredits} of ${r.credits} credits entered${r.backlogs ? ` · ${r.backlogs} backlog` : ""}`
+        : "Set up your subjects to begin";
+
+      let msg = "";
+      if (r && r.gradedCredits) {
+        const t = data.target,
+          rest = r.credits - r.gradedCredits,
+          need = t * r.credits - r.points;
+        if (!rest)
+          msg =
+            r.sgpa >= t - 1e-9
+              ? `Meets your ${t} target.`
+              : `${fx(t - r.sgpa)} short of your ${t} target.`;
+        else if (need > rest * 10 + 1e-9)
+          msg = `${t} is out of reach for this semester.`;
+        else
+          msg = `For ${t}: average GP ${fx(Math.max(need / rest, 0))} on the remaining ${rest} credits.`;
+      }
+      $("need").textContent = msg;
+    }
+
+    $("list").addEventListener("input", (e) => {
+      const { i, k } = e.target.dataset;
+      if (!k) return;
+      const s = current().subjects[i];
+      if (k === "absent") {
+        s.absent = e.target.checked;
+        save();
+        render();
+        return;
+      }
+      s[k] = e.target.value === "" ? null : Number(e.target.value);
+      save();
+      summary();
+    });
+    $("list").addEventListener("click", (e) => {
+      const i = e.target.dataset.del;
+      if (
+        i === undefined ||
+        !confirm(`Remove ${current().subjects[i].name} and its marks?`)
+      )
+        return;
+      current().subjects.splice(Number(i), 1);
+      if (!current().subjects.length) delete data.semesters[n];
+      save();
+      render();
+    });
+    render();
+  }
+
+  /* ---------- History ---------- */
+  function historyPage() {
+    function render() {
+      const keys = Object.keys(data.semesters)
+        .map(Number)
+        .sort((a, b) => a - b);
+      $("history").innerHTML = keys.length
+        ? keys
+            .map((n) => {
+              const sem = data.semesters[n],
+                r = G.semesterResult(sem);
+              const rows =
+                sem.mode === "subjects"
+                  ? sem.subjects
+                      .map((s) => {
+                        const g = G.gradeSubject(s);
+                        return `<tr><td>${esc(s.name)}</td><td>${s.credits}</td><td>${g && g.total !== null ? g.total + "/" + G.TABLES[s.type].max : "–"}</td><td>${g ? g.grade : "–"}</td><td>${g ? g.gp : "–"}</td></tr>`;
+                      })
+                      .join("")
+                  : "";
+              return `<article class="card">
+          <div class="row-between"><h2>Semester ${n}</h2><b class="score">${fx(r.sgpa)}</b></div>
+          <p class="muted">${r.complete ? "SGPA" : "In progress"} · ${r.credits} credits${r.backlogs ? ` · ${r.backlogs} backlog` : ""}</p>
+          ${rows ? `<details><summary>Subject results</summary><div class="scroll"><table><thead><tr><th>Subject</th><th>Cr</th><th>Marks</th><th>Grade</th><th>GP</th></tr></thead><tbody>${rows}</tbody></table></div></details>` : '<p class="muted">Saved as SGPA only</p>'}
+          <p class="actions"><a class="button" href="calculator.html?sem=${n}">Edit</a> <button type="button" class="ghost danger" data-del="${n}">Delete</button></p></article>`;
+            })
+            .join("")
+        : '<p class="note">Nothing saved yet. <a href="calculator.html">Add your first semester</a>.</p>';
+    }
+    $("history").addEventListener("click", (e) => {
+      const n = e.target.dataset.del;
+      if (!n || !confirm(`Delete Semester ${n} and all its marks?`)) return;
+      delete data.semesters[n];
+      save();
+      render();
+    });
+    render();
+  }
+})();

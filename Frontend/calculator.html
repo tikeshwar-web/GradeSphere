@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Semester marks · GradeSphere</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body data-page="calculator">
+  <header id="nav"></header>
+  <main>
+    <h1>Semester marks</h1>
+    <p class="muted">Changes save automatically.</p>
+    <label>Semester<select id="sem"></select></label>
+    <p></p>
+    <section class="card summary">
+      <div><small class="muted" id="sgpa-label">SGPA</small><br><b class="score" id="sgpa">–</b></div>
+      <div>
+        <div id="progress"></div>
+        <div class="muted" id="need"></div>
+      </div>
+      <label class="target">Target SGPA<input id="target" type="number" min="5" max="10" step="0.1"></label>
+    </section>
+    <section class="card">
+      <h2>Add a subject</h2>
+      <p class="actions"><button type="button" id="template">Load Sem 5 CSE subjects (20 credits)</button></p>
+      <form id="add" novalidate>
+        <div class="fields">
+          <label>Subject name<input id="sname" maxlength="80"></label>
+          <label>Type<select id="type"></select></label>
+          <label>Credits<input id="credits" type="number" min="0.5" max="10" step="0.5" value="3"></label>
+          <label>Internal max<input id="intMax" type="number" min="0"></label>
+          <label>External max<input id="extMax" type="number" min="0"></label>
+          <label>External pass minimum<input id="extMin" type="number" min="0"></label>
+        </div>
+        <p class="err" id="add-error" role="alert"></p>
+        <button type="submit">Add subject</button>
+      </form>
+      <details>
+        <summary>Past semester? Enter only its SGPA</summary>
+        <form id="quick" novalidate>
+          <div class="fields">
+            <label>Total credits<input id="qcredits" type="number" min="1" max="40" step="0.5"></label>
+            <label>SGPA<input id="qsgpa" type="number" min="0" max="10" step="0.01"></label>
+            <button type="submit">Save SGPA</button>
+          </div>
+          <p class="err" id="quick-error" role="alert"></p>
+        </form>
+      </details>
+    </section>
+    <div id="list"></div>
+  </main>
+  <script src="Javascript/grading.js"></script>
+  <script src="Javascript/store.js"></script>
+  <script src="Javascript/script.js"></script>
+</body>
+
+</html>
