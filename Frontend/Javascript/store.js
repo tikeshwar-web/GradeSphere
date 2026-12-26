@@ -4,15 +4,17 @@
   "use strict";
   const USERS = "gradesphere.users",
     SESSION = "gradesphere.session";
-  const dataKey = (id) => "gradesphere.data." + id;
+  const dataKey = (id) => "gradesphere.sem6." + id;
   const ITERATIONS = 210000;
 
+  /* Throws on damaged data, so that it is never silently overwritten. */
   function read(key, fallback) {
+    const v = localStorage.getItem(key);
+    if (!v) return fallback;
     try {
-      const v = localStorage.getItem(key);
-      return v ? JSON.parse(v) : fallback;
+      return JSON.parse(v);
     } catch (e) {
-      return fallback;
+      throw new Error("Saved data in this browser is damaged.");
     }
   }
   function write(key, value) {
@@ -59,7 +61,9 @@
   const Auth = {
     async register(id, name, password) {
       id = normalizeId(id);
-      name = String(name || "").trim();
+      name = String(name || "")
+        .trim()
+        .slice(0, 60);
       if (!/^[A-Z0-9\/-]{3,20}$/.test(id))
         throw new Error("Enrollment number: 3 to 20 letters, digits, / or -.");
       if (!name) throw new Error("Enter your name.");
@@ -103,69 +107,95 @@
     },
     current() {
       const id = sessionStorage.getItem(SESSION);
-      const user = id && read(USERS, {})[id];
-      return user ? { id, name: user.name } : null;
+      try {
+        const user = id && read(USERS, {})[id];
+        return user ? { id, name: user.name } : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    /* Removes the signed-in account and its marks after checking the password. */
+    async deleteAccount(password) {
+      const id = sessionStorage.getItem(SESSION);
+      await Auth.login(id, password);
+      const users = read(USERS, {});
+      delete users[id];
+      write(USERS, users);
+      localStorage.removeItem(dataKey(id));
+      localStorage.removeItem("gradesphere.data." + id); // older multi-semester data
+      Auth.logout();
     },
   };
 
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  /* Rebuild data field by field so an imported file cannot inject unexpected values. */
-  function clean(raw) {
-    const out = { target: 8, semesters: {} };
-    if (
-      !raw ||
-      typeof raw !== "object" ||
-      !raw.semesters ||
-      typeof raw.semesters !== "object"
-    ) {
-      throw new Error("This is not a GradeSphere backup file.");
-    }
+  const blank = () => ({ target: 8, electives: {}, marks: {} });
+  const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  /* Rebuild data field by field. strict (used for imports) rejects bad values
+     instead of dropping them. */
+  function clean(raw, strict) {
+    const bad = () => {
+      if (strict)
+        throw new Error("This backup has invalid values. Nothing was changed.");
+    };
+    if (!isObject(raw) || !isObject(raw.marks) || !isObject(raw.electives))
+      throw new Error("This is not a GradeSphere Semester 6 backup file.");
+    const out = blank();
     if (num(raw.target) !== null)
       out.target = Math.min(10, Math.max(5, raw.target));
-    for (let n = 1; n <= 8; n++) {
-      const s = raw.semesters[n];
-      if (!s) continue;
-      if (s.mode === "summary") {
-        out.semesters[n] = {
-          mode: "summary",
-          credits: num(s.credits),
-          sgpa: num(s.sgpa),
-        };
-      } else if (Array.isArray(s.subjects)) {
-        const subjects = s.subjects
-          .filter(
-            (x) =>
-              x && Grading.TABLES.hasOwnProperty(x.type) && num(x.credits) > 0,
-          )
-          .map((x) => ({
-            name: String(x.name || "Subject").slice(0, 80),
-            type: x.type,
-            credits: x.credits,
-            intMax: num(x.intMax) || 0,
-            extMax: num(x.extMax) || 0,
-            extMin: num(x.extMin) || 0,
-            int: num(x.int),
-            ext: num(x.ext),
-            absent: x.absent === true,
-          }));
-        if (subjects.length) out.semesters[n] = { mode: "subjects", subjects };
-      }
+    for (const [group, e] of Object.entries(Scheme.ELECTIVES)) {
+      const v = raw.electives[group];
+      if (v === undefined) continue;
+      if (has(e.options, v)) out.electives[group] = String(v);
+      else bad();
     }
+    const known = new Set();
+    Scheme.COURSES.forEach(([code, , , , group]) => {
+      if (!group) known.add(code);
+      else
+        Object.keys(Scheme.ELECTIVES[group].options).forEach((o) =>
+          known.add(`${code}-${o}`),
+        );
+    });
+    for (const [key, m] of Object.entries(raw.marks)) {
+      if (!known.has(key) || !isObject(m)) {
+        bad();
+        continue;
+      }
+      out.marks[key] = {
+        int: num(m.int),
+        ext: num(m.ext),
+        absent: m.absent === true,
+      };
+    }
+    if (strict && !Object.keys(out.marks).length)
+      throw new Error("This backup has no marks. Nothing was changed.");
     return out;
   }
 
   const Data = {
+    key: dataKey,
+    damaged: false,
     load(id) {
+      const empty = blank();
+      const text = localStorage.getItem(dataKey(id));
+      if (!text) return empty;
       try {
-        return clean(read(dataKey(id), { semesters: {} }));
+        return clean(JSON.parse(text));
       } catch (e) {
-        return { target: 8, semesters: {} };
+        Data.damaged = true;
+        try {
+          localStorage.setItem(dataKey(id) + ".damaged", text);
+        } catch (full) {}
+        return empty;
       }
     },
     save(id, data) {
       write(dataKey(id), data);
     },
     clean,
+    blank,
   };
 
   window.Auth = Auth;

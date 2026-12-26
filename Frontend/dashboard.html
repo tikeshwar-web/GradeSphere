@@ -1,42 +1,43 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard · GradeSphere</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-
 <body data-page="dashboard">
   <header id="nav"></header>
   <main>
     <h1>Dashboard</h1>
+    <p class="muted">B.Tech CSE · Semester VI · 22 credits</p>
     <div class="tiles" id="tiles"></div>
-    <div id="pending"></div>
-    <p class="note" id="empty">No results yet. <a href="calculator.html">Add your first semester</a> to see your CGPA
-      trend.</p>
-    <section class="card" id="chart-card">
-      <h2>Performance trend</h2>
-      <div class="legend"><span><i></i>SGPA</span><span><i class="l"></i>CGPA</span></div>
+    <section class="card">
+      <h2>Grade point by subject (out of 10)</h2>
       <div id="chart"></div>
-      <details>
-        <summary>Show as table</summary>
-        <div class="scroll">
-          <table id="trend"></table>
-        </div>
-      </details>
+    </section>
+    <section class="card">
+      <h2>Result sheet</h2>
+      <div class="scroll"><table id="results"></table></div>
     </section>
     <section class="card">
       <h2>Your data</h2>
       <p class="muted">Clearing browser data deletes your marks, so keep a backup.</p>
-      <p class="actions"><button type="button" id="export">Export backup</button></p>
+      <p class="actions"><button type="button" id="export">Export backup</button> <button type="button" id="clear" class="ghost danger">Clear marks</button></p>
       <label>Restore from a backup file<input type="file" id="import" accept="application/json,.json"></label>
+      <details>
+        <summary>Delete my account</summary>
+        <form id="delete-account">
+          <label>Password<input id="delete-password" type="password" autocomplete="current-password" required></label>
+          <p class="err" id="delete-error" role="alert"></p>
+          <button type="submit" class="ghost danger">Delete account and marks</button>
+        </form>
+      </details>
     </section>
   </main>
   <script src="Javascript/grading.js"></script>
+  <script src="Javascript/scheme.js"></script>
   <script src="Javascript/store.js"></script>
   <script src="Javascript/script.js"></script>
 </body>
-
 </html>

@@ -85,9 +85,9 @@
         sgpa: ok ? sem.sgpa : null,
         credits: ok ? sem.credits : 0,
         gradedCredits: ok ? sem.credits : 0,
-        earnedCredits: ok ? sem.credits : 0,
+        earnedCredits: ok ? sem.credits - (sem.backlogCredits || 0) : 0,
         points: ok ? sem.sgpa * sem.credits : 0,
-        backlogs: 0,
+        backlogs: ok ? sem.backlogs || 0 : 0,
       };
     }
     let credits = 0,

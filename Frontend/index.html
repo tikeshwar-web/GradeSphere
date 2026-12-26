@@ -12,12 +12,12 @@
     <main>
         <section class="card auth">
             <h1>GradeSphere</h1>
-            <p class="muted">Your academic performance, all in one sphere.</p>
+            <p class="muted">CSE Semester VI · SGPA tracker (test version)</p>
             <div class="tabs"><button type="button" id="tab-in">Sign in</button><button type="button" id="tab-up">Create
                     account</button></div>
             <form id="auth">
                 <label>Enrollment number<input id="prn" autocomplete="username" required></label>
-                <label id="name-field">Full name<input id="name" autocomplete="name"></label>
+                <label id="name-field">Full name<input id="name" autocomplete="name" maxlength="60"></label>
                 <label>Password<input id="password" type="password" required></label>
                 <label id="confirm-field">Confirm password<input id="confirm" type="password"
                         autocomplete="new-password"></label>
@@ -30,7 +30,8 @@
         </section>
     </main>
     <script src="Javascript/grading.js"></script>
-    <script src="Javascript/store.js"></script>
+    <script src="Javascript/scheme.js"></script>
+  <script src="Javascript/store.js"></script>
     <script src="Javascript/script.js"></script>
 </body>
 

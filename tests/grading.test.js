@@ -72,4 +72,29 @@ assert.strictEqual(G.classOf(7.5), "First Class with Distinction");
 assert.strictEqual(G.classOf(7.49), "First Class");
 assert.strictEqual(G.classOf(5.99), "Second Class");
 assert.strictEqual(G.percentage(8.234), 82.3);
-console.log("OK: " + (checks + 15) + " checks passed");
+const past = G.cumulative({
+  1: { mode: "summary", credits: 20, sgpa: 6, backlogs: 2, backlogCredits: 6 },
+});
+assert.strictEqual(past.backlogs, 2);
+assert.strictEqual(past.earnedCredits, 14);
+console.log("OK: " + (checks + 17) + " checks passed");
+
+// Semester VI scheme, checked against the printed totals and pass marks
+const Scheme = require("../Frontend/Javascript/scheme.js");
+const list = Scheme.subjects({ pe2: "2", pe3: "2" }, {});
+const sum = (f) => list.reduce((t, s) => t + f(s), 0);
+assert.strictEqual(list.length, 10);
+assert.strictEqual(sum((s) => s.credits), 22);
+assert.strictEqual(sum((s) => s.intMax + s.extMax), 750);
+assert.deepStrictEqual(
+  list.map((s) => G.TABLES[s.type].bands.at(-1).min),
+  [45, 25, 45, 25, 23, 45, 25, 45, 23, 50],
+);
+assert.deepStrictEqual(
+  list.map((s) => s.extMin),
+  [15, 0, 15, 0, 8, 15, 0, 15, 8, 0],
+);
+assert.strictEqual(list[5].name, "NLP");
+assert.strictEqual(list[6].name, "NLP Lab");
+assert.strictEqual(list[7].name, "Deep Learning");
+console.log("OK: Semester VI scheme checks passed");
