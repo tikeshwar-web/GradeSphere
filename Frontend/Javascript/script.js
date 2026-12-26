@@ -81,12 +81,12 @@
           if ($("password").value !== $("confirm").value)
             throw new Error("Passwords do not match.");
           await Auth.register(
-            $("prn").value,
+            $("username").value,
             $("name").value,
             $("password").value,
           );
         } else {
-          await Auth.login($("prn").value, $("password").value);
+          await Auth.login($("username").value, $("password").value);
         }
         location.href = "dashboard.html";
       } catch (err) {

@@ -60,8 +60,8 @@
     async register(id, name, password) {
       id = normalizeId(id);
       name = String(name || "").trim();
-      if (!/^[A-Z0-9\/-]{3,20}$/.test(id))
-        throw new Error("Enrollment number: 3 to 20 letters, digits, / or -.");
+      if (!/^[A-Z0-9_.\/-]{3,20}$/.test(id))
+        throw new Error("Username: 3 to 20 letters, digits, underscores, dots, / or -.");
       if (!name) throw new Error("Enter your name.");
       if (
         password.length < 8 ||
@@ -75,7 +75,7 @@
       const users = read(USERS, {});
       if (users[id])
         throw new Error(
-          "This enrollment number already has an account here. Sign in instead.",
+          "This username already has an account here. Sign in instead.",
         );
       const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
       users[id] = {
@@ -90,7 +90,7 @@
     async login(id, password) {
       id = normalizeId(id);
       const user = read(USERS, {})[id];
-      const fail = new Error("Wrong enrollment number or password.");
+      const fail = new Error("Wrong username or password.");
       if (!user) throw fail;
       if (
         (await hashPassword(password, user.salt, user.iterations)) !== user.hash
