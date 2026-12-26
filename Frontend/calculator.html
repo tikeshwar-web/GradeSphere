@@ -40,10 +40,12 @@
       </form>
       <details>
         <summary>Past semester? Enter only its SGPA</summary>
-        <form id="quick" novalidate>
+        <form id="quick" novalidate autocomplete="off">
           <div class="fields">
             <label>Total credits<input id="qcredits" type="number" min="1" max="40" step="0.5"></label>
             <label>SGPA<input id="qsgpa" type="number" min="0" max="10" step="0.01"></label>
+            <label>Backlog subjects<input id="qbacklogs" type="number" min="0" max="15" step="1" value="0"></label>
+            <label>Backlog credits<input id="qbcredits" type="number" min="0" max="40" step="0.5" value="0"></label>
             <button type="submit">Save SGPA</button>
           </div>
           <p class="err" id="quick-error" role="alert"></p>
@@ -52,6 +54,9 @@
     </section>
     <div id="list"></div>
   </main>
+    <footer class="feedback">
+        <a href="https://github.com/tikeshwar-web/GradeSphere/issues/new" target="_blank" rel="noopener noreferrer">Report a bug or give feedback</a>
+    </footer>
   <script src="Javascript/grading.js"></script>
   <script src="Javascript/store.js"></script>
   <script src="Javascript/script.js"></script>

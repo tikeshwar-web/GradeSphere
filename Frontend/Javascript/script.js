@@ -17,6 +17,14 @@
     );
   const fx = (v) => (v === null ? "–" : G.round2(v).toFixed(2));
 
+  /* "Show password" reveals every password box in the same form. */
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-show-password]")) return;
+    e.target.form
+      .querySelectorAll("input[data-password]")
+      .forEach((i) => (i.type = e.target.checked ? "text" : "password"));
+  });
+
   if (page === "login") return loginPage();
 
   const user = Auth.current();
@@ -26,6 +34,27 @@
   }
   let data = Data.load(user.id);
   header();
+  if (Data.damaged)
+    alert(
+      "Your saved marks could not be read. A copy was kept in this browser. Restore a backup from the dashboard before entering new marks.",
+    );
+  /* Another tab changed the data, or Back restored an old page: start fresh. */
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === Data.key(user.id) || !Auth.current())
+      location.reload();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.reload();
+  });
+  /* Stop the scroll wheel from silently changing a focused number. */
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.target.type === "number" && e.target === document.activeElement)
+        e.target.blur();
+    },
+    { passive: true },
+  );
   ({
     dashboard: dashboardPage,
     calculator: calculatorPage,
@@ -181,7 +210,7 @@
         .map((s, i) => {
           const h = y(0) - y(s.sgpa),
             r = Math.min(4, h);
-          return `<path class="bar-s" d="M${x(i) - bw / 2},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle">Sem ${s.n}</text>`;
+          return `<path class="bar-s" d="M${x(i) - bw / 2},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${step < 44 ? "S" + s.n : "Sem " + s.n}</text>`;
         })
         .join("");
       const line =
@@ -235,7 +264,7 @@
       const file = e.target.files[0];
       if (!file) return;
       try {
-        const next = Data.clean(JSON.parse(await file.text()));
+        const next = Data.clean(JSON.parse(await file.text()), true);
         if (
           !Object.keys(data.semesters).length ||
           confirm("Replace all your saved semesters with this backup?")
@@ -252,6 +281,46 @@
         );
       }
       e.target.value = "";
+    };
+    $("change-password").onsubmit = async (e) => {
+      e.preventDefault();
+      const message = $("password-message");
+      const button = e.target.querySelector("button");
+      message.className = "err";
+      message.textContent = "";
+      if ($("new-password").value !== $("confirm-password").value) {
+        message.textContent = "New passwords do not match.";
+        return;
+      }
+      button.disabled = true;
+      try {
+        await Auth.changePassword($("old-password").value, $("new-password").value);
+        e.target.reset();
+        e.target
+          .querySelectorAll("input:not([type=checkbox])")
+          .forEach((i) => (i.type = "password"));
+        message.className = "muted";
+        message.textContent = "Password changed.";
+      } catch (err) {
+        message.textContent = err.message;
+      }
+      button.disabled = false;
+    };
+    $("delete-account").onsubmit = async (e) => {
+      e.preventDefault();
+      $("delete-error").textContent = "";
+      if (
+        !confirm(
+          "Delete your account and all saved marks? This cannot be undone.",
+        )
+      )
+        return;
+      try {
+        await Auth.deleteAccount($("delete-password").value);
+        location.href = "index.html";
+      } catch (err) {
+        $("delete-error").textContent = "Wrong password. Nothing was deleted.";
+      }
     };
     window.addEventListener("resize", render);
     render();
@@ -296,6 +365,7 @@
       )
       .join("");
     $("sem").value = n;
+    history.replaceState(null, "", "calculator.html?sem=" + n);
     $("sem").onchange = () => {
       location.href = "calculator.html?sem=" + $("sem").value;
     };
@@ -333,8 +403,12 @@
       );
       let err = "";
       if (!s.name) err = "Enter a subject name.";
-      else if (!(s.credits > 0 && s.credits <= 10))
-        err = "Credits must be above 0 and at most 10.";
+      else if (
+        subjects().some((x) => x.name.toLowerCase() === s.name.toLowerCase())
+      )
+        err = "This subject is already in the semester.";
+      else if (!(s.credits > 0 && s.credits <= 10 && s.credits % 0.5 === 0))
+        err = "Credits must be 0.5 to 10, in steps of 0.5.";
       else if (!(s.intMax >= 0 && s.extMax >= 0 && s.intMax + s.extMax === max))
         err = `Internal max + external max must equal ${max}.`;
       else if (!(s.extMin >= 0 && s.extMin <= s.extMax))
@@ -363,7 +437,9 @@
     $("quick").onsubmit = (e) => {
       e.preventDefault();
       const credits = Number($("qcredits").value),
-        sgpa = Number($("qsgpa").value);
+        sgpa = Number($("qsgpa").value),
+        backlogs = Number($("qbacklogs").value),
+        backlogCredits = Number($("qbcredits").value);
       if (
         !(credits > 0 && credits <= 40) ||
         $("qsgpa").value === "" ||
@@ -374,6 +450,16 @@
         return;
       }
       if (
+        !Number.isInteger(backlogs) ||
+        !(backlogs >= 0 && backlogs <= 15) ||
+        !(backlogCredits >= 0 && backlogCredits <= credits) ||
+        backlogs > 0 !== backlogCredits > 0
+      ) {
+        $("quick-error").textContent =
+          "For backlogs, give both the number of subjects and their credits.";
+        return;
+      }
+      if (
         subjects().length &&
         !confirm(
           "Replace the subject marks of this semester with just an SGPA?",
@@ -381,17 +467,27 @@
       )
         return;
       $("quick-error").textContent = "";
-      data.semesters[n] = { mode: "summary", credits, sgpa };
+      data.semesters[n] = {
+        mode: "summary",
+        credits,
+        sgpa,
+        backlogs,
+        backlogCredits,
+      };
       save();
       render();
     };
 
     $("target").oninput = () => {
       const t = Number($("target").value);
-      if (t >= 5 && t <= 10) {
+      const ok = t >= 5 && t <= 10;
+      $("target").setAttribute("aria-invalid", !ok);
+      if (ok) {
         data.target = t;
         save();
         summary();
+      } else {
+        $("need").textContent = "Target SGPA must be between 5 and 10.";
       }
     };
 
@@ -401,6 +497,12 @@
       $("template").hidden = !(n === 5 && !sem);
       $("qcredits").value = sem && sem.mode === "summary" ? sem.credits : "";
       $("qsgpa").value = sem && sem.mode === "summary" ? sem.sgpa : "";
+      const summaryOnly = sem && sem.mode === "summary";
+      $("qbacklogs").value = summaryOnly ? sem.backlogs || 0 : 0;
+      $("qbcredits").value = summaryOnly ? sem.backlogCredits || 0 : 0;
+      [...$("sem").options].forEach((o) => {
+        o.textContent = `Semester ${o.value}${data.semesters[o.value] ? " (saved)" : ""}`;
+      });
       $("list").innerHTML = list.length
         ? list
             .map((s, i) => {
@@ -425,10 +527,14 @@
       subjects().forEach((s, i) => {
         const g = G.gradeSubject(s),
           el = $("r" + i);
+        const field = (k) =>
+          document.querySelector(`input[data-i="${i}"][data-k="${k}"]`);
+        const notNumber = (k) => !!field(k) && field(k).validity.badInput;
         const bad = (k) =>
-          s[k + "Max"] > 0 &&
-          s[k] !== null &&
-          (s[k] < 0 || s[k] > s[k + "Max"]);
+          notNumber(k) ||
+          (s[k + "Max"] > 0 &&
+            s[k] !== null &&
+            (s[k] < 0 || s[k] > s[k + "Max"]));
         ["int", "ext"].forEach((k) => {
           const input = document.querySelector(
             `input[data-i="${i}"][data-k="${k}"]`,
@@ -437,6 +543,8 @@
         });
         if (g) {
           el.innerHTML = `${g.total === null ? "" : `Total <b>${g.total}/${G.TABLES[s.type].max}</b> · `}<span class="badge${g.gp ? "" : " fail"}">${g.grade} · GP ${g.gp}</span> ${g.reason ? `<span class="muted">${g.reason}</span>` : ""}`;
+        } else if (notNumber("int") || notNumber("ext")) {
+          el.innerHTML = '<span class="err">Enter a number</span>';
         } else if (bad("int") || bad("ext")) {
           el.innerHTML = '<span class="err">Marks are out of range</span>';
         } else {
@@ -449,7 +557,9 @@
           el.innerHTML =
             need.length && (s.intMax === 0 || s.int !== null)
               ? "External needed → " + need.join(" · ")
-              : '<span class="muted">Enter marks</span>';
+              : s.int !== null && s.ext === null && s.extMax > 0
+                ? '<span class="err">Cannot pass with these internal marks</span>'
+                : '<span class="muted">Enter marks</span>';
         }
       });
 

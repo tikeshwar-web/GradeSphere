@@ -376,3 +376,14 @@ th {
   font-weight: 700;
   border-color: var(--acc);
 }
+
+.who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  text-align: center;
+  font-size: 13px;
+  padding: 0 14px 24px;
+}

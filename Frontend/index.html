@@ -17,10 +17,11 @@
                     account</button></div>
             <form id="auth">
                 <label>Username<input id="username" name="username" autocomplete="username" required></label>
-                <label id="name-field">Full name<input id="name" autocomplete="name"></label>
-                <label>Password<input id="password" type="password" required></label>
-                <label id="confirm-field">Confirm password<input id="confirm" type="password"
+                <label id="name-field">Full name<input id="name" autocomplete="name" maxlength="60"></label>
+                <label>Password<input id="password" data-password type="password" required></label>
+                <label id="confirm-field">Confirm password<input id="confirm" data-password type="password"
                         autocomplete="new-password"></label>
+                <label class="check"><input type="checkbox" data-show-password> Show password</label>
                 <p class="muted" id="pw-hint">8 or more characters, with a letter and a number. There is no password
                     reset yet.</p>
                 <p class="err" id="error" role="alert"></p>
@@ -29,6 +30,9 @@
             <p class="muted">Accounts and marks are stored only in this browser.</p>
         </section>
     </main>
+    <footer class="feedback">
+        <a href="https://github.com/tikeshwar-web/GradeSphere/issues/new" target="_blank" rel="noopener noreferrer">Report a bug or give feedback</a>
+    </footer>
     <script src="Javascript/grading.js"></script>
     <script src="Javascript/store.js"></script>
     <script src="Javascript/script.js"></script>

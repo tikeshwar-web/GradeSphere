@@ -72,4 +72,9 @@ assert.strictEqual(G.classOf(7.5), "First Class with Distinction");
 assert.strictEqual(G.classOf(7.49), "First Class");
 assert.strictEqual(G.classOf(5.99), "Second Class");
 assert.strictEqual(G.percentage(8.234), 82.3);
-console.log("OK: " + (checks + 15) + " checks passed");
+const past = G.cumulative({
+  1: { mode: "summary", credits: 20, sgpa: 6, backlogs: 2, backlogCredits: 6 },
+});
+assert.strictEqual(past.backlogs, 2);
+assert.strictEqual(past.earnedCredits, 14);
+console.log("OK: " + (checks + 17) + " checks passed");

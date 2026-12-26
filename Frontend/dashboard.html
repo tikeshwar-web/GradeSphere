@@ -33,7 +33,31 @@
       <p class="actions"><button type="button" id="export">Export backup</button></p>
       <label>Restore from a backup file<input type="file" id="import" accept="application/json,.json"></label>
     </section>
+    <section class="card">
+      <details>
+        <summary>Change password</summary>
+        <form id="change-password">
+          <label>Current password<input id="old-password" data-password type="password" autocomplete="current-password" required></label>
+          <label>New password<input id="new-password" data-password type="password" autocomplete="new-password" required></label>
+          <label>Confirm new password<input id="confirm-password" data-password type="password" autocomplete="new-password" required></label>
+          <label class="check"><input type="checkbox" data-show-password> Show password</label>
+          <p class="err" id="password-message" role="status"></p>
+          <button type="submit">Change password</button>
+        </form>
+      </details>
+      <details>
+        <summary>Delete my account</summary>
+        <form id="delete-account">
+          <label>Password<input id="delete-password" type="password" autocomplete="current-password" required></label>
+          <p class="err" id="delete-error" role="alert"></p>
+          <button type="submit" class="ghost danger">Delete account and marks</button>
+        </form>
+      </details>
+    </section>
   </main>
+    <footer class="feedback">
+        <a href="https://github.com/tikeshwar-web/GradeSphere/issues/new" target="_blank" rel="noopener noreferrer">Report a bug or give feedback</a>
+    </footer>
   <script src="Javascript/grading.js"></script>
   <script src="Javascript/store.js"></script>
   <script src="Javascript/script.js"></script>
