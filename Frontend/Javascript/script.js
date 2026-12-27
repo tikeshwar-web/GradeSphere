@@ -25,6 +25,10 @@
       .forEach((i) => (i.type = e.target.checked ? "text" : "password"));
   });
 
+  const branchOf = (id) => Branches.find((b) => b.id === id);
+  const branchOptions = () =>
+    `<option value="">Choose your branch</option>${Branches.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("")}`;
+
   if (page === "login") return loginPage();
 
   const user = Auth.current();
@@ -113,12 +117,14 @@
       return;
     }
     let registering = false;
+    $("branch").innerHTML = branchOptions();
     const setMode = (r) => {
       registering = r;
       $("tab-in").setAttribute("aria-pressed", !r);
       $("tab-up").setAttribute("aria-pressed", r);
       $("name-field").hidden = $("confirm-field").hidden = !r;
       $("pw-hint").hidden = !r;
+      $("branch-field").hidden = !r;
       $("password").autocomplete = r ? "new-password" : "current-password";
       $("submit").textContent = r ? "Create account" : "Sign in";
       $("error").textContent = "";
@@ -136,8 +142,7 @@
           await Auth.register(
             $("username").value,
             $("name").value,
-            $("password").value,
-          );
+            $("password").value, $("branch").value);
         } else {
           await Auth.login($("username").value, $("password").value);
         }
@@ -154,11 +159,16 @@
   function accountPage() {
     $("profile-name").value = user.name;
     $("profile-username").value = user.id.toLowerCase();
+    $("profile-branch").innerHTML = branchOptions();
+    $("profile-branch").value = branchOf(user.branch) ? user.branch : "";
     $("profile").onsubmit = (e) => {
       e.preventDefault();
       const message = $("profile-message");
       try {
-        user.name = Auth.updateName($("profile-name").value);
+        Object.assign(
+          user,
+          Auth.updateProfile($("profile-name").value, $("profile-branch").value),
+        );
         header();
         $("profile-name").value = user.name;
         message.className = "muted";
@@ -212,6 +222,10 @@
 
   /* ---------- Dashboard ---------- */
   function dashboardPage() {
+    const branch = branchOf(user.branch);
+    $("branch-line").innerHTML = branch
+      ? esc(branch.name)
+      : 'Branch not set. <a href="account.html#profile-card">Choose your branch</a>';
     function render() {
       const c = G.cumulative(data.semesters);
       const last = c.series[c.series.length - 1];
@@ -538,7 +552,11 @@
     function render() {
       const sem = current(),
         list = subjects();
-      $("template").hidden = !(n === 5 && !sem);
+      $("template").hidden = !(
+        n === 5 &&
+        !sem &&
+        user.branch === "cse"
+      );
       $("qcredits").value = sem && sem.mode === "summary" ? sem.credits : "";
       $("qsgpa").value = sem && sem.mode === "summary" ? sem.sgpa : "";
       const summaryOnly = sem && sem.mode === "summary";

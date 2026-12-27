@@ -61,17 +61,23 @@
   const weakPassword = (p) =>
     p.length < 8 || !/[A-Za-z]/.test(p) || !/\d/.test(p);
 
+  function requireBranch(branch) {
+    if (!Branches.some((b) => b.id === branch))
+      throw new Error("Choose your branch.");
+  }
+
   const Auth = {
-    updateName(name) {
+    updateProfile(name, branch) {
       name = String(name || "")
         .trim()
         .slice(0, 60);
       if (!name) throw new Error("Enter your name.");
+      requireBranch(branch);
       const id = sessionStorage.getItem(SESSION);
       const users = read(USERS, {});
-      users[id] = { ...users[id], name };
+      users[id] = { ...users[id], name, branch };
       write(USERS, users);
-      return name;
+      return { name, branch };
     },
     async changePassword(current, next) {
       const id = sessionStorage.getItem(SESSION);
@@ -92,7 +98,7 @@
       };
       write(USERS, users);
     },
-    async register(id, name, password) {
+    async register(id, name, password, branch) {
       id = normalizeId(id);
       name = String(name || "")
         .trim()
@@ -100,6 +106,7 @@
       if (!/^[A-Z0-9_.\/-]{3,20}$/.test(id))
         throw new Error("Username: 3 to 20 letters, digits, underscores, dots, / or -.");
       if (!name) throw new Error("Enter your name.");
+      requireBranch(branch);
       if (
         password.length < 8 ||
         !/[A-Za-z]/.test(password) ||
@@ -116,6 +123,7 @@
         );
       const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
       users[id] = {
+        branch,
         name,
         salt,
         iterations: ITERATIONS,
@@ -142,7 +150,7 @@
       const id = sessionStorage.getItem(SESSION);
       try {
         const user = id && read(USERS, {})[id];
-        return user ? { id, name: user.name } : null;
+        return user ? { id, name: user.name, branch: user.branch || "" } : null;
       } catch (e) {
         return null;
       }
