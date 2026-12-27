@@ -62,6 +62,17 @@
     p.length < 8 || !/[A-Za-z]/.test(p) || !/\d/.test(p);
 
   const Auth = {
+    updateName(name) {
+      name = String(name || "")
+        .trim()
+        .slice(0, 60);
+      if (!name) throw new Error("Enter your name.");
+      const id = sessionStorage.getItem(SESSION);
+      const users = read(USERS, {});
+      users[id] = { ...users[id], name };
+      write(USERS, users);
+      return name;
+    },
     async changePassword(current, next) {
       const id = sessionStorage.getItem(SESSION);
       try {

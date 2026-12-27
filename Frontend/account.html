@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · GradeSphere</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body data-page="account">
+  <header id="nav"></header>
+  <main>
+    <h1>Account</h1>
+    <section class="card" id="profile-card">
+      <h2>Profile</h2>
+      <form id="profile">
+        <label>Full name<input id="profile-name" autocomplete="name" maxlength="60" required></label>
+        <label>Username<input id="profile-username" readonly></label>
+        <p class="muted" id="profile-message" role="status"></p>
+        <button type="submit">Save profile</button>
+      </form>
+    </section>
+    <section class="card" id="password">
+      <h2>Change password</h2>
+      <form id="change-password">
+          <label>Current password<input id="old-password" data-password type="password" autocomplete="current-password" required></label>
+          <label>New password<input id="new-password" data-password type="password" autocomplete="new-password" required></label>
+          <label>Confirm new password<input id="confirm-password" data-password type="password" autocomplete="new-password" required></label>
+          <label class="check"><input type="checkbox" data-show-password> Show password</label>
+          <p class="err" id="password-message" role="status"></p>
+          <button type="submit">Change password</button>
+        </form>
+    </section>
+    <section class="card" id="delete">
+      <h2>Delete account</h2>
+      <p class="muted">This removes your account and all saved marks from this browser.</p>
+      <form id="delete-account">
+          <label>Password<input id="delete-password" type="password" autocomplete="current-password" required></label>
+          <p class="err" id="delete-error" role="alert"></p>
+          <button type="submit" class="ghost danger">Delete account and marks</button>
+        </form>
+    </section>
+  </main>
+  <script src="Javascript/grading.js"></script>
+  <script src="Javascript/store.js"></script>
+  <script src="Javascript/script.js"></script>
+</body>
+
+</html>

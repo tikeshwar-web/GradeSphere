@@ -59,6 +59,7 @@
     dashboard: dashboardPage,
     calculator: calculatorPage,
     history: historyPage,
+    account: accountPage,
   })[page]();
 
   function save() {
@@ -72,10 +73,33 @@
   function header() {
     const link = (p, href, text) =>
       `<a href="${href}"${page === p ? ' aria-current="page"' : ""}>${text}</a>`;
+    const issue = (title, text) =>
+      `<a href="https://github.com/tikeshwar-web/GradeSphere/issues/new?title=${title}" target="_blank" rel="noopener noreferrer">${text}</a>`;
     $("nav").innerHTML =
-      `<div class="bar"><strong class="brand">GradeSphere</strong>
-      <nav>${link("dashboard", "dashboard.html", "Dashboard")}${link("calculator", "calculator.html", "Semester marks")}${link("history", "history.html", "History")}</nav>
-      <span class="who">${esc(user.name)} <button type="button" id="logout" class="ghost">Sign out</button></span></div>`;
+      `<div class="bar"><button type="button" id="menu-open" class="ghost" aria-haspopup="dialog">&#9776; Menu</button>
+      <strong class="brand">GradeSphere</strong>
+      <nav>${link("dashboard", "dashboard.html", "Dashboard")}${link("calculator", "calculator.html", "Semester marks")}${link("history", "history.html", "History")}</nav></div>
+      <dialog id="sidebar" class="sidebar" aria-label="Menu">
+        <div class="row-between"><strong class="who">${esc(user.name)}</strong><button type="button" id="menu-close" class="ghost" aria-label="Close menu">&#10005;</button></div>
+        <p class="muted who">@${esc(user.id.toLowerCase())}</p>
+        <a href="account.html#profile-card">Profile</a>
+        <a href="account.html#password">Change password</a>
+        <a href="account.html#delete">Delete account</a>
+        <hr>
+        ${issue("Bug%3A%20", "Report a bug")}
+        ${issue("Feedback%3A%20", "Give feedback")}
+        <hr>
+        <button type="button" id="logout" class="ghost">Sign out</button>
+      </dialog>`;
+    const sidebar = $("sidebar");
+    $("menu-open").onclick = () => sidebar.showModal();
+    $("menu-close").onclick = () => sidebar.close();
+    /* A click on the dimmed area or on a link closes the menu. */
+    sidebar.onclick = (e) => {
+      if (e.target.closest("a")) return sidebar.close();
+      const box = sidebar.getBoundingClientRect();
+      if (e.target === sidebar && e.clientX > box.right) sidebar.close();
+    };
     $("logout").onclick = () => {
       Auth.logout();
       location.href = "index.html";
@@ -124,6 +148,66 @@
       }
     };
     setMode(false);
+  }
+
+  /* ---------- Account ---------- */
+  function accountPage() {
+    $("profile-name").value = user.name;
+    $("profile-username").value = user.id.toLowerCase();
+    $("profile").onsubmit = (e) => {
+      e.preventDefault();
+      const message = $("profile-message");
+      try {
+        user.name = Auth.updateName($("profile-name").value);
+        header();
+        $("profile-name").value = user.name;
+        message.className = "muted";
+        message.textContent = "Profile saved.";
+      } catch (err) {
+        message.className = "err";
+        message.textContent = err.message;
+      }
+    };
+    $("change-password").onsubmit = async (e) => {
+      e.preventDefault();
+      const message = $("password-message");
+      const button = e.target.querySelector("button");
+      message.className = "err";
+      message.textContent = "";
+      if ($("new-password").value !== $("confirm-password").value) {
+        message.textContent = "New passwords do not match.";
+        return;
+      }
+      button.disabled = true;
+      try {
+        await Auth.changePassword($("old-password").value, $("new-password").value);
+        e.target.reset();
+        e.target
+          .querySelectorAll("input:not([type=checkbox])")
+          .forEach((i) => (i.type = "password"));
+        message.className = "muted";
+        message.textContent = "Password changed.";
+      } catch (err) {
+        message.textContent = err.message;
+      }
+      button.disabled = false;
+    };
+    $("delete-account").onsubmit = async (e) => {
+      e.preventDefault();
+      $("delete-error").textContent = "";
+      if (
+        !confirm(
+          "Delete your account and all saved marks? This cannot be undone.",
+        )
+      )
+        return;
+      try {
+        await Auth.deleteAccount($("delete-password").value);
+        location.href = "index.html";
+      } catch (err) {
+        $("delete-error").textContent = "Wrong password. Nothing was deleted.";
+      }
+    };
   }
 
   /* ---------- Dashboard ---------- */
@@ -281,46 +365,6 @@
         );
       }
       e.target.value = "";
-    };
-    $("change-password").onsubmit = async (e) => {
-      e.preventDefault();
-      const message = $("password-message");
-      const button = e.target.querySelector("button");
-      message.className = "err";
-      message.textContent = "";
-      if ($("new-password").value !== $("confirm-password").value) {
-        message.textContent = "New passwords do not match.";
-        return;
-      }
-      button.disabled = true;
-      try {
-        await Auth.changePassword($("old-password").value, $("new-password").value);
-        e.target.reset();
-        e.target
-          .querySelectorAll("input:not([type=checkbox])")
-          .forEach((i) => (i.type = "password"));
-        message.className = "muted";
-        message.textContent = "Password changed.";
-      } catch (err) {
-        message.textContent = err.message;
-      }
-      button.disabled = false;
-    };
-    $("delete-account").onsubmit = async (e) => {
-      e.preventDefault();
-      $("delete-error").textContent = "";
-      if (
-        !confirm(
-          "Delete your account and all saved marks? This cannot be undone.",
-        )
-      )
-        return;
-      try {
-        await Auth.deleteAccount($("delete-password").value);
-        location.href = "index.html";
-      } catch (err) {
-        $("delete-error").textContent = "Wrong password. Nothing was deleted.";
-      }
     };
     window.addEventListener("resize", render);
     render();
