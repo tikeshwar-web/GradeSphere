@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import · GradeSphere</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body data-page="import">
+  <header id="nav"></header>
+  <main>
+    <h1>Import a file</h1>
+    <p class="muted">Upload a marksheet to fill in marks, or a scheme to set up subjects.</p>
+    <section class="card">
+      <form id="upload">
+        <label>What is it?<select id="kind">
+            <option value="marksheet">Marksheet (Statement of Grades)</option>
+            <option value="scheme">Scheme of Examination</option>
+          </select></label>
+        <label>File (photo or PDF, up to 15 MB)<input id="file" type="file" accept="image/*,application/pdf"></label>
+        <p class="muted">Your file is read on this device. It is not uploaded or stored. For best results: flat page, good light, no glare, whole page in view.</p>
+        <button type="submit">Read file</button>
+      </form>
+      <p class="muted" id="progress" role="status"></p>
+      <p class="err" id="upload-error" role="alert"></p>
+    </section>
+    <p class="note" id="saved" role="status" hidden></p>
+    <div id="review" hidden>
+      <section class="card">
+        <h2>Check before saving</h2>
+        <label>Semester<select id="target-sem">
+            <option value="">Choose the semester</option>
+            <option value="1">Semester 1</option>
+            <option value="2">Semester 2</option>
+            <option value="3">Semester 3</option>
+            <option value="4">Semester 4</option>
+            <option value="5">Semester 5</option>
+            <option value="6">Semester 6</option>
+            <option value="7">Semester 7</option>
+            <option value="8">Semester 8</option>
+          </select></label>
+        <p class="note" id="verdict" role="status"></p>
+      </section>
+      <div id="rows"></div>
+      <p class="actions"><button type="button" class="ghost" id="add-row">Add a missing subject</button></p>
+      <section class="card">
+        <div id="previous"></div>
+        <p class="err" id="save-error" role="alert"></p>
+        <button type="button" id="save">Save</button>
+      </section>
+    </div>
+  </main>
+  <script src="Javascript/grading.js"></script>
+  <script src="Javascript/branches.js"></script>
+  <script src="Javascript/store.js"></script>
+  <script src="Javascript/preprocess.js"></script>
+  <script src="Javascript/parse-marksheet.js"></script>
+  <script src="Javascript/parse-scheme.js"></script>
+  <script src="Javascript/extract.js"></script>
+  <script src="Javascript/import.js"></script>
+  <script src="Javascript/script.js"></script>
+</body>
+
+</html>

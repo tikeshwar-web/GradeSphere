@@ -9,6 +9,7 @@
   --on-acc: #fff;
   --ok: #15803d;
   --bad: #c81e1e;
+  --warn: #92600a;
   --chip: #eef0f8;
   --s1: #2a78d6;
   --s2: #eb6834;
@@ -25,6 +26,7 @@
     --on-acc: #0f1117;
     --ok: #4ade80;
     --bad: #f87171;
+    --warn: #fbbf24;
     --chip: #222634;
     --s1: #3987e5;
     --s2: #d95926;
@@ -210,6 +212,12 @@ button.danger {
 }
 .badge.fail,
 .err {
+  color: var(--bad);
+}
+.warn {
+  color: var(--warn);
+}
+.note.err {
   color: var(--bad);
 }
 .err {
@@ -423,4 +431,7 @@ th {
 #profile {
   display: grid;
   gap: 10px;
+}
+.wide {
+  grid-column: 1 / -1;
 }

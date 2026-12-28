@@ -64,6 +64,19 @@
     calculator: calculatorPage,
     history: historyPage,
     account: accountPage,
+    import: () =>
+      ImportPage({
+        data,
+        save() {
+          try {
+            Data.save(user.id, data);
+            return true;
+          } catch (e) {
+            alert(e.message);
+            return false;
+          }
+        },
+      }),
   })[page]();
 
   function save() {
@@ -82,7 +95,7 @@
     $("nav").innerHTML =
       `<div class="bar"><button type="button" id="menu-open" class="ghost" aria-haspopup="dialog">&#9776; Menu</button>
       <strong class="brand">GradeSphere</strong>
-      <nav>${link("dashboard", "dashboard.html", "Dashboard")}${link("calculator", "calculator.html", "Semester marks")}${link("history", "history.html", "History")}</nav></div>
+      <nav>${link("dashboard", "dashboard.html", "Dashboard")}${link("calculator", "calculator.html", "Semester marks")}${link("import", "import.html", "Import")}${link("history", "history.html", "History")}</nav></div>
       <dialog id="sidebar" class="sidebar" aria-label="Menu">
         <div class="row-between"><strong class="who">${esc(user.name)}</strong><button type="button" id="menu-close" class="ghost" aria-label="Close menu">&#10005;</button></div>
         <p class="muted who">@${esc(user.id.toLowerCase())}</p>
