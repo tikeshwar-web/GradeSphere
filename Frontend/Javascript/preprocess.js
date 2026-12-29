@@ -131,7 +131,19 @@
     return out;
   }
 
-  const api = { inkMap, skewAngle, clean, sharpen };
+  /* Sharpen (if asked) and clean one page. */
+  function process(gray, w, h, { C, sharp }) {
+    const sharpened = sharp ? sharpen(gray, w, h, sharp) : gray;
+    return { gray: sharpened, cleaned: clean(sharpened, w, h, { C, speck: 12 }) };
+  }
+
+  const api = { inkMap, skewAngle, clean, sharpen, process };
   if (typeof module !== "undefined") module.exports = api;
   else root.Preprocess = api;
+  /* Loaded as a background thread: answer each page sent to it. */
+  if (typeof WorkerGlobalScope !== "undefined" && root instanceof WorkerGlobalScope)
+    root.onmessage = (e) => {
+      const { gray, width, height, options } = e.data;
+      root.postMessage(process(gray, width, height, options));
+    };
 })(this);

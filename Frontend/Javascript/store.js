@@ -183,6 +183,7 @@
     if (num(raw.target) !== null)
       out.target = Math.min(10, Math.max(5, raw.target));
     const within = (v, lo, hi) => num(v) !== null && v >= lo && v <= hi;
+    if (within(raw.goal, 0, 10)) out.goal = raw.goal;
     const reject = (n) => {
       if (strict)
         throw new Error(
@@ -240,6 +241,7 @@
             int: num(x.int),
             ext: num(x.ext),
             absent: x.absent === true,
+            ...(x.cleared === true && { cleared: true }),
           });
         }
         if (subjects.length) out.semesters[n] = { mode: "subjects", subjects };

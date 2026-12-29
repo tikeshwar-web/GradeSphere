@@ -29,6 +29,9 @@
   const branchOptions = () =>
     `<option value="">Choose your branch</option>${Branches.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("")}`;
 
+  if ("serviceWorker" in navigator)
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+
   if (page === "login") return loginPage();
 
   const user = Auth.current();
@@ -37,6 +40,8 @@
     return;
   }
   let data = Data.load(user.id);
+  /* Holds the saved data while what-if mode is on; nothing is written meanwhile. */
+  let saved = null;
   header();
   if (Data.damaged)
     alert(
@@ -80,6 +85,7 @@
   })[page]();
 
   function save() {
+    if (saved) return;
     try {
       Data.save(user.id, data);
     } catch (e) {
@@ -239,8 +245,110 @@
     $("branch-line").innerHTML = branch
       ? esc(branch.name)
       : 'Branch not set. <a href="account.html#profile-card">Choose your branch</a>';
+    /* Credits typed for future semesters; kept only while the page is open. */
+    const planned = {};
+
+    function goalPlanner(c) {
+      const done = new Set(c.series.map((s) => s.n));
+      const left = [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => !done.has(n));
+      const usual = c.series.length
+        ? Math.round((c.credits / c.series.length) * 2) / 2
+        : 20;
+      $("goal-card").hidden = !left.length;
+      if (!left.length) return;
+      $("goal").value = data.goal === undefined ? "" : data.goal;
+      $("goal-credits").innerHTML = left
+        .map((n) => {
+          const sem = data.semesters[n];
+          const known = sem ? G.semesterResult(sem).credits : usual;
+          return `<label>Semester ${n}<input type="number" inputmode="decimal" min="0" max="40" step="0.5" data-n="${n}" value="${planned[n] ?? known}"></label>`;
+        })
+        .join("");
+      goalResult(c);
+    }
+
+    function goalResult(c) {
+      const out = $("goal-result");
+      const goal = Number($("goal").value);
+      const credits = [...$("goal-credits").querySelectorAll("input")].map((i) =>
+        i.validity.badInput ? NaN : Number(i.value),
+      );
+      if ($("goal").value === "" || !(goal >= 0 && goal <= 10)) {
+        out.textContent = "Enter a goal CGPA from 0 to 10.";
+        return;
+      }
+      if (!credits.every((v) => v >= 0 && v <= 40)) {
+        out.textContent = "Credits must be 0 to 40 for each semester.";
+        return;
+      }
+      const total = credits.reduce((a, b) => a + b, 0);
+      const plan = G.planGoal(c, goal, total);
+      if (!plan) {
+        out.textContent = "Enter the credits of at least one remaining semester.";
+        return;
+      }
+      if (plan.need > 10 + 1e-9)
+        out.textContent = `${goal} is out of reach. The highest CGPA still possible is ${fx(plan.highest)}.`;
+      else if (plan.need <= 0)
+        out.textContent = `${goal} is already secured, even with no further grade points.`;
+      else
+        out.textContent = `To finish at ${goal}, you need an average SGPA of ${(Math.ceil(plan.need * 100 - 1e-6) / 100).toFixed(2)} over the remaining ${total} credits.`;
+      if (c.backlogs)
+        out.textContent += " This assumes your current backlogs are not cleared.";
+    }
+
+    function backlogTracker() {
+      const b = G.backlogList(data.semesters);
+      const row = ({ n, i, subject: s, result: g }) => {
+        const head = `<b>${esc(s.name)}</b><p class="muted">Semester ${n} · ${s.credits} credits · ${g.grade}${g.reason ? " · " + g.reason : ""}</p>`;
+        const edit = `<a href="calculator.html?sem=${n}">Edit marks</a>`;
+        if (s.intMax > 0 && (s.int === null || s.int < 0 || s.int > s.intMax))
+          return `<li>${head}<p class="muted">Internal marks are missing. ${edit}</p></li>`;
+        if (!(s.extMax > 0) || G.externalNeeded(s, 5) === null)
+          return `<li>${head}<p class="muted">Cannot be cleared by the external exam alone. ${edit}</p></li>`;
+        return `<li>${head}<form class="actions" data-n="${n}" data-i="${i}" novalidate>
+          <label>Re-exam external (need ${G.externalNeeded(s, 5)} of ${s.extMax})<input type="number" inputmode="decimal" step="any" min="0" max="${s.extMax}"></label>
+          <button type="submit">Mark cleared</button></form><p class="err" role="alert"></p></li>`;
+      };
+      const parts = [];
+      if (b.open.length)
+        parts.push(`<ul class="backlogs">${b.open.map(row).join("")}</ul>`);
+      for (const s of b.summary)
+        parts.push(
+          `<p class="note">Semester ${s.n}: ${s.count} backlog (${s.credits} credits), saved as SGPA only. After clearing, <a href="calculator.html?sem=${s.n}">update its SGPA and backlog count</a>.</p>`,
+        );
+      if (!parts.length) parts.push('<p class="muted">No open backlogs.</p>');
+      if (b.cleared.length)
+        parts.push(
+          `<details><summary>Cleared (${b.cleared.length})</summary><ul class="backlogs">${b.cleared.map((x) => `<li><b>${esc(x.subject.name)}</b><p class="muted">Semester ${x.n} · ${x.result.grade} · GP ${x.result.gp}</p></li>`).join("")}</ul></details>`,
+        );
+      $("backlogs").innerHTML = parts.join("");
+    }
+
+    function subjectInsights() {
+      const x = G.insights(data.semesters);
+      if (x.count < 2) {
+        $("insights").innerHTML =
+          '<p class="muted">Enter marks for at least two subjects to see insights.</p>';
+        return;
+      }
+      const pc = (v) => (v === null ? "–" : v.toFixed(1) + "%");
+      const list = (title, items) =>
+        `<div><h3>${title}</h3><ul class="backlogs">${items.map((m) => `<li>${esc(m.subject.name)}<p class="muted">Semester ${m.n} · ${pc(m.percent)} · ${m.result.grade}</p></li>`).join("")}</ul></div>`;
+      $("insights").innerHTML =
+        `<div class="columns">${list("Strongest", x.strongest)}${list("Weakest", x.weakest)}</div>
+        <table><thead><tr><th>Average marks</th><th>Score</th></tr></thead><tbody>
+        <tr><td>Theory subjects</td><td>${pc(x.theory)}</td></tr>
+        <tr><td>Practical subjects</td><td>${pc(x.practical)}</td></tr>
+        <tr><td>Internal marks</td><td>${pc(x.internal)}</td></tr>
+        <tr><td>External marks</td><td>${pc(x.external)}</td></tr></tbody></table>`;
+    }
+
     function render() {
       const c = G.cumulative(data.semesters);
+      subjectInsights();
+      goalPlanner(c);
+      backlogTracker();
       const last = c.series[c.series.length - 1];
       const tile = (label, value, note) =>
         `<div class="card tile"><span>${label}</span><b>${value}</b><small>${note || "&nbsp;"}</small></div>`;
@@ -361,6 +469,47 @@
         el.onpointerleave = el.onblur = hide;
       });
     }
+
+    $("goal").oninput = () => {
+      const v = $("goal").value,
+        goal = Number(v);
+      if (v !== "" && goal >= 0 && goal <= 10) {
+        data.goal = goal;
+        save();
+      }
+      goalResult(G.cumulative(data.semesters));
+    };
+    $("goal-credits").oninput = (e) => {
+      planned[e.target.dataset.n] = e.target.value;
+      goalResult(G.cumulative(data.semesters));
+    };
+    $("backlogs").onsubmit = (e) => {
+      e.preventDefault();
+      const { n, i } = e.target.dataset;
+      const subject = data.semesters[n].subjects[i];
+      const input = e.target.querySelector("input");
+      const ext = Number(input.value);
+      const next = { ...subject, ext, absent: false, cleared: true };
+      const g =
+        input.value !== "" && ext >= 0 && ext <= subject.extMax
+          ? G.gradeSubject(next)
+          : null;
+      if (!g || !g.gp) {
+        e.target.nextElementSibling.textContent = g
+          ? "These marks do not pass yet. Nothing was changed."
+          : `Enter external marks from 0 to ${subject.extMax}.`;
+        return;
+      }
+      if (
+        !confirm(
+          `Replace the old result of ${subject.name} with ${g.grade} (external ${ext})?`,
+        )
+      )
+        return;
+      data.semesters[n].subjects[i] = next;
+      save();
+      render();
+    };
 
     $("export").onclick = () => {
       const a = document.createElement("a");
@@ -562,9 +711,36 @@
       }
     };
 
+    $("trial").checked = false; /* Browsers may restore it on reload. */
+    $("trial").onchange = () => {
+      if ($("trial").checked) saved = structuredClone(data);
+      else {
+        data = saved;
+        saved = null;
+        $("target").value = data.target;
+      }
+      render();
+    };
+
+    function trialResult() {
+      $("trial-result").hidden = !saved;
+      if (!saved) return;
+      const now = G.cumulative(saved.semesters).cgpa;
+      const then = G.cumulative(data.semesters).cgpa;
+      const r = G.semesterResult(current());
+      const before = G.semesterResult(saved.semesters[n]);
+      $("trial-result").textContent =
+        `Nothing here is saved. SGPA ${fx(r.sgpa)} (saved ${fx(before.sgpa)}). ` +
+        (r.complete
+          ? `CGPA ${fx(then)} (saved ${fx(now)}).`
+          : "Enter marks for every subject to see the CGPA effect.");
+    }
+
     function render() {
       const sem = current(),
         list = subjects();
+      $("trial-card").hidden = !list.length;
+      $("add-card").hidden = !!saved;
       $("template").hidden = !(
         n === 5 &&
         !sem &&
@@ -586,15 +762,28 @@
                   ? `<label>${label} (max ${max})<input type="number" inputmode="decimal" step="any" min="0" max="${max}" data-i="${i}" data-k="${key}" value="${s[key] === null ? "" : s[key]}"${s.absent ? " disabled" : ""}></label>`
                   : "";
               return `<article class="card subject">
-          <div class="row-between"><h3>${esc(s.name)}</h3><button type="button" class="ghost danger" data-del="${i}" aria-label="Remove ${esc(s.name)}">Remove</button></div>
+          <div class="row-between"><h3>${esc(s.name)}</h3><button type="button" class="ghost danger" data-del="${i}" aria-label="Remove ${esc(s.name)}"${saved ? " hidden" : ""}>Remove</button></div>
           <p class="muted">${G.TABLES[s.type].label} · ${s.credits} credit${s.credits === 1 ? "" : "s"}</p>
           <div class="fields">${field("int", "Internal", s.intMax)}${field("ext", "External", s.extMax)}
             <label class="check"><input type="checkbox" data-i="${i}" data-k="absent"${s.absent ? " checked" : ""}> Absent</label></div>
-          <p class="result" id="r${i}" aria-live="polite"></p></article>`;
+          <p class="result" id="r${i}" aria-live="polite"></p>
+          ${s.extMax > 0 ? `<details><summary>Marks needed for each grade</summary><div class="scroll" id="g${i}"></div></details>` : ""}</article>`;
             })
             .join("")
         : `<p class="note">${sem ? "This semester is saved as SGPA only." : "No subjects yet. Add them above."}</p>`;
       summary();
+    }
+
+    function gradeTable(s) {
+      if (s.intMax > 0 && (s.int === null || s.int < 0 || s.int > s.intMax))
+        return '<p class="muted">Enter valid internal marks first.</p>';
+      const rows = G.TABLES[s.type].bands
+        .map((b) => {
+          const v = G.externalNeeded(s, b.gp);
+          return `<tr><td>${b.grade}</td><td>${b.gp}</td><td>${v === null ? "Not possible" : `${v} of ${s.extMax}`}</td></tr>`;
+        })
+        .join("");
+      return `<table><thead><tr><th>Grade</th><th>GP</th><th>External needed</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
     function summary() {
@@ -616,6 +805,7 @@
           );
           if (input) input.setAttribute("aria-invalid", bad(k) && !s.absent);
         });
+        if ($("g" + i)) $("g" + i).innerHTML = gradeTable(s);
         if (g) {
           el.innerHTML = `${g.total === null ? "" : `Total <b>${g.total}/${G.TABLES[s.type].max}</b> · `}<span class="badge${g.gp ? "" : " fail"}">${g.grade} · GP ${g.gp}</span> ${g.reason ? `<span class="muted">${g.reason}</span>` : ""}`;
         } else if (notNumber("int") || notNumber("ext")) {
@@ -661,6 +851,7 @@
           msg = `For ${t}: average GP ${fx(Math.max(need / rest, 0))} on the remaining ${rest} credits.`;
       }
       $("need").textContent = msg;
+      trialResult();
     }
 
     $("list").addEventListener("input", (e) => {

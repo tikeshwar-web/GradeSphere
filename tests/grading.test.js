@@ -77,4 +77,28 @@ const past = G.cumulative({
 });
 assert.strictEqual(past.backlogs, 2);
 assert.strictEqual(past.earnedCredits, 14);
-console.log("OK: " + (checks + 17) + " checks passed");
+const done = { cgpa: 8, credits: 40 };
+assert.strictEqual(G.planGoal(done, 8.5, 40).need, 9);
+assert.strictEqual(G.planGoal(done, 9.5, 40).highest, 9);
+assert.strictEqual(G.planGoal({ cgpa: null, credits: 0 }, 7, 20).need, 7);
+assert.strictEqual(G.planGoal(done, 8, 0), null);
+const tm = (int, ext, extra) => ({ ...th(int, ext), type: "TH50", intMax: 20, extMax: 30, extMin: 8, ...extra });
+const list = G.backlogList({
+  2: {
+    mode: "subjects",
+    subjects: [
+      tm(18, 3),
+      tm(18, 20, { cleared: true }),
+      tm(null, null),
+    ],
+  },
+  1: { mode: "summary", credits: 20, sgpa: 6, backlogs: 2, backlogCredits: 6 },
+});
+assert.deepStrictEqual([list.open.length, list.open[0].i, list.cleared.length, list.summary[0].count], [1, 0, 1, 2]);
+const x = G.insights({
+  1: { mode: "subjects", subjects: [tm(18, 27), tm(10, 9), tm(15, 20), tm(16, 22)] },
+});
+assert.deepStrictEqual([x.count, x.strongest.length, x.strongest[0].percent, x.weakest[0].percent], [4, 2, 90, 38]);
+assert.strictEqual(x.practical, null);
+assert.strictEqual(G.insights({}).weakest.length, 0);
+console.log("OK: " + (checks + 25) + " checks passed");

@@ -8,6 +8,8 @@
     pdf: [CDN + "pdfjs-dist@3.11.174/build/pdf.min.js", "sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"],
   };
   const MAX_BYTES = 15 * 1024 * 1024;
+  /* A small file can unpack into a huge picture and crash the tab. */
+  const MAX_PIXELS = 80e6;
   /* Two readings at different settings: each catches digits the other misses. */
   const PASSES = [
     { width: 2200, C: 20 },
@@ -84,13 +86,10 @@
   };
 
   /* Reading a whole page at once drops or garbles small digits, so read every cell again. */
-  async function readCells(worker, result, page, width, progress, kind) {
+  async function readCells(workers, result, page, width, progress, kind) {
     const at = (v) => v * width;
-    const read = async (canvas) => (await worker.recognize(canvas)).data;
-    const subjects = [];
-    for (let i = 0; i < result.subjects.length; i++) {
-      const row = result.subjects[i];
-      progress(`Checking subject ${i + 1} of ${result.subjects.length}…`);
+    const readRow = async (worker, row) => {
+      const read = async (canvas) => (await worker.recognize(canvas)).data;
       const cells = {};
       await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "0123456789." });
       for (const field of kind === "scheme" ? Scheme.FIELDS : FIELDS) {
@@ -111,8 +110,18 @@
         const data = await read(crop(page, at(result.codeRight) + 8, at(row.top), at(result.cols.credits) - width * 0.02, at(row.bottom), 3));
         name = Marksheet.title(data.text, row.code) || name;
       }
-      subjects.push({ ...(kind === "scheme" ? Scheme.reconcile(row, cells) : Marksheet.reconcile(row, cells, gradeFor)), name });
-    }
+      return { ...(kind === "scheme" ? Scheme.reconcile(row, cells) : Marksheet.reconcile(row, cells, gradeFor)), name };
+    };
+    /* Each reader takes the next unread row; the results keep the page's order. */
+    const subjects = [];
+    let next = 0, done = 0;
+    await Promise.all(workers.map(async (worker) => {
+      while (next < result.subjects.length) {
+        const i = next++;
+        subjects[i] = await readRow(worker, result.subjects[i]);
+        progress(`Checking subjects: ${++done} of ${result.subjects.length}…`);
+      }
+    }));
     return { ...result, subjects: subjects.filter((s) => kind !== "scheme" || s.intMax !== null) };
   }
 
@@ -130,11 +139,31 @@
     return canvas;
   }
 
+  /* Cleaning a page takes long enough to freeze the screen, so it runs in a background
+     thread. Where that is not possible it runs here, as before. */
+  function cleanPage(gray, width, height, options) {
+    const here = () => Preprocess.process(gray, width, height, options);
+    return new Promise((resolve) => {
+      let thread;
+      const finish = (result) => {
+        if (thread) thread.terminate();
+        resolve(result);
+      };
+      try {
+        thread = new Worker("Javascript/preprocess.js");
+        thread.onmessage = (e) => finish(e.data);
+        thread.onerror = () => finish(here());
+        thread.postMessage({ gray, width, height, options });
+      } catch (e) {
+        finish(here());
+      }
+    });
+  }
+
   /* One whole-page reading with the given settings. */
   async function readPage(worker, source, angle, pass, parser) {
     const page = grayOf(source, pass.width, angle);
-    const gray = pass.sharp ? Preprocess.sharpen(page.gray, page.width, page.height, pass.sharp) : page.gray;
-    const cleaned = Preprocess.clean(gray, page.width, page.height, { C: pass.C, speck: 12 });
+    const { gray, cleaned } = await cleanPage(page.gray, page.width, page.height, pass);
     await worker.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: "" });
     const { data } = await worker.recognize(canvasOf(cleaned, page.width, page.height));
     const words = data.words.map((w) => ({ t: w.text, c: w.confidence, ...w.bbox }));
@@ -145,12 +174,20 @@
     const parser = kind === "scheme" ? Scheme : Marksheet;
     progress("Downloading the text reader (first time only takes longer)…");
     await load("tesseract");
-    const worker = await Tesseract.createWorker("eng", 1, {
-      workerPath: CDN + "tesseract.js@5.1.1/dist/worker.min.js",
-      corePath: CDN + "tesseract.js-core@5.1.1",
-      langPath: CDN + "@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
-    });
+    const start = () =>
+      Tesseract.createWorker("eng", 1, {
+        workerPath: CDN + "tesseract.js@5.1.1/dist/worker.min.js",
+        corePath: CDN + "tesseract.js-core@5.1.1",
+        langPath: CDN + "@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
+      });
+    const worker = await start();
+    /* With a spare core and enough memory, a second reader halves the waiting.
+       Without it, everything still works, one step after another. */
+    const roomy = navigator.hardwareConcurrency > 1 && !(navigator.deviceMemory < 4);
+    const second = roomy ? start().catch(() => null) : Promise.resolve(null);
     try {
+      const helper = await second;
+      const workers = helper ? [worker, helper] : [worker];
       /* Try the page as it is; if little is found, try sharpening it, then turning it. */
       let best = null;
       for (const quarters of [0, 1, 3, 2]) {
@@ -161,10 +198,12 @@
         const angle = Preprocess.skewAngle(small.gray, small.width, small.height);
         for (const passes of quarters ? [SHARP.slice(0, 1)] : [PASSES, SHARP]) {
           let result = null, page = null;
-          for (const pass of passes) {
-            progress("Reading the page…");
-            await pause();
-            const read = await readPage(worker, image, angle, pass, parser);
+          progress("Reading the page…");
+          await pause();
+          const reads = [];
+          for (let i = 0; i < passes.length; i += workers.length)
+            reads.push(...(await Promise.all(passes.slice(i, i + workers.length).map((pass, j) => readPage(workers[j], image, angle, pass, parser)))));
+          for (const read of reads) {
             if (!page || read.reading.subjects.length > page.reading.subjects.length) page = read;
             result = result ? parser.merge(result, read.reading) : read.reading;
           }
@@ -176,11 +215,13 @@
       let { result, page } = best;
       if (result.cols && result.subjects.length) {
         const canvas = canvasOf(page.gray, page.width, page.height);
-        result = await readCells(worker, result, canvas, page.width, progress, kind);
+        result = await readCells(workers, result, canvas, page.width, progress, kind);
       }
       return result;
     } finally {
       await worker.terminate();
+      const helper = await second;
+      if (helper) await helper.terminate();
     }
   }
 
@@ -189,6 +230,7 @@
     const view = page.getViewport({ scale: 1 });
     const scale = 2200 / view.width;
     const viewport = page.getViewport({ scale });
+    if (viewport.height > 8000) throw new Error("This PDF page has an unusual shape and cannot be read.");
     const words = [];
     for (const item of (await page.getTextContent()).items) {
       const text = item.str;
@@ -248,6 +290,7 @@
       throw new Error("Could not open this file. Use a JPG, PNG or PDF.");
     }
     try {
+      if (image.width * image.height > MAX_PIXELS) throw new Error("This picture is too large. Use one under 80 megapixels.");
       return await ocr(image, progress, kind);
     } finally {
       image.close();

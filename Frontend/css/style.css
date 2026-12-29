@@ -396,6 +396,32 @@ th {
   padding: 0 14px 24px;
 }
 
+.backlogs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.backlogs li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.backlogs form {
+  align-items: end;
+  flex-wrap: wrap;
+}
+#goal-card > label {
+  max-width: 140px;
+  margin-bottom: 8px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#trial-card .note {
+  margin: 0;
+}
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;

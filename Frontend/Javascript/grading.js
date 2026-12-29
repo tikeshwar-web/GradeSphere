@@ -152,6 +152,89 @@
     };
   }
 
+  /* SGPA needed, averaged over the remaining credits, to finish at the goal CGPA. */
+  function planGoal(done, goal, remainingCredits) {
+    if (!(remainingCredits > 0)) return null;
+    const total = done.credits + remainingCredits;
+    const points = done.cgpa === null ? 0 : done.cgpa * done.credits;
+    return {
+      need: (goal * total - points) / remainingCredits,
+      lowest: points / total,
+      highest: (points + 10 * remainingCredits) / total,
+    };
+  }
+
+  /* Subjects that are failed now, and those cleared through the backlog list. */
+  function backlogList(semesters) {
+    const open = [],
+      cleared = [],
+      summary = [];
+    Object.keys(semesters)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .forEach((n) => {
+        const sem = semesters[n];
+        if (sem.mode === "summary") {
+          if (sem.backlogs)
+            summary.push({ n, count: sem.backlogs, credits: sem.backlogCredits });
+          return;
+        }
+        sem.subjects.forEach((s, i) => {
+          const g = gradeSubject(s);
+          if (!g) return;
+          if (!g.gp) open.push({ n, i, subject: s, result: g });
+          else if (s.cleared) cleared.push({ n, i, subject: s, result: g });
+        });
+      });
+    return { open, cleared, summary };
+  }
+
+  /* Percentages across all graded subjects. Absences have no marks, so they are left out. */
+  function insights(semesters) {
+    const marked = [];
+    Object.keys(semesters)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .forEach((n) => {
+        if (semesters[n].mode !== "subjects") return;
+        for (const s of semesters[n].subjects) {
+          const g = gradeSubject(s);
+          if (g && g.total !== null)
+            marked.push({
+              n,
+              subject: s,
+              result: g,
+              percent: (g.total / TABLES[s.type].max) * 100,
+            });
+        }
+      });
+    const average = (list, pick) =>
+      list.length
+        ? list.reduce((sum, m) => sum + pick(m), 0) / list.length
+        : null;
+    const ofKind = (prefix) =>
+      average(
+        marked.filter((m) => m.subject.type.startsWith(prefix)),
+        (m) => m.percent,
+      );
+    const ofExam = (key) =>
+      average(
+        marked.filter((m) => m.subject[key + "Max"] > 0),
+        (m) => (m.subject[key] / m.subject[key + "Max"]) * 100,
+      );
+    const ranked = [...marked].sort((a, b) => b.percent - a.percent);
+    const k = Math.min(3, Math.floor(ranked.length / 2));
+    return {
+      count: marked.length,
+      strongest: ranked.slice(0, k),
+      weakest: k ? ranked.slice(-k).reverse() : [],
+      theory: ofKind("TH"),
+      practical: ofKind("PR"),
+      internal: ofExam("int"),
+      external: ofExam("ext"),
+    };
+  }
+
   function classOf(cgpa) {
     const c = round2(cgpa);
     return c >= 7.5
@@ -168,6 +251,9 @@
     externalNeeded,
     semesterResult,
     cumulative,
+    planGoal,
+    backlogList,
+    insights,
     classOf,
     percentage,
     round2,
